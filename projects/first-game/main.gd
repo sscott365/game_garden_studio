@@ -5,12 +5,15 @@ const TOP_MARGIN := 100.0
 const BOTTOM_MARGIN := 110.0
 const PLAYER_RADIUS := 16.0
 const ROUND_LENGTH := 60.0
+const LASER_RESOURCE_COST := 1
+const LASER_SPEED := 520.0
 
 var player_position := Vector2.ZERO
 var player_rotation := 0.0
 var pointer_target := Vector2.ZERO
 var pointer_is_down := false
 var asteroids: Array[Dictionary] = []
+var lasers: Array[Dictionary] = []
 var collectible_position := Vector2.ZERO
 var elapsed := 0.0
 var resources := 0
@@ -22,6 +25,7 @@ var random := RandomNumberGenerator.new()
 var hud: Label
 var message: Label
 var restart_button: Button
+var fire_button: Button
 
 
 func _ready() -> void:
@@ -57,6 +61,14 @@ func _build_hud() -> void:
 	restart_button.pressed.connect(_restart)
 	layer.add_child(restart_button)
 
+	fire_button = Button.new()
+	fire_button.text = "FIRE LASER\n1 RESOURCE"
+	fire_button.position = Vector2(318, 770)
+	fire_button.size = Vector2(138, 62)
+	fire_button.add_theme_font_size_override("font_size", 15)
+	fire_button.pressed.connect(_fire_laser)
+	layer.add_child(fire_button)
+
 
 func _randomize_round() -> void:
 	random.randomize()
@@ -83,7 +95,11 @@ func _process(delta: float) -> void:
 	if player_position.distance_squared_to(previous_position) > 0.01:
 		player_rotation = (player_position - previous_position).angle() + PI * 0.5
 
-	player_position.x = clampf(player_position.x, arena.position.x + PLAYER_RADIUS, arena.end.x - PLAYER_RADIUS)
+	# Wrap across the horizontal playfield edges, while keeping vertical movement bounded.
+	if player_position.x < arena.position.x:
+		player_position.x = arena.end.x - PLAYER_RADIUS
+	elif player_position.x > arena.end.x:
+		player_position.x = arena.position.x + PLAYER_RADIUS
 	player_position.y = clampf(player_position.y, arena.position.y + PLAYER_RADIUS, arena.end.y - PLAYER_RADIUS)
 
 	var spawn_interval := maxf(0.65, 2.2 - elapsed * 0.022)
@@ -104,6 +120,8 @@ func _process(delta: float) -> void:
 			_finish(false)
 			return
 
+	_update_lasers(delta, arena)
+
 	if player_position.distance_to(collectible_position) < PLAYER_RADIUS + 14.0:
 		resources += 1
 		_spawn_collectible()
@@ -113,10 +131,11 @@ func _process(delta: float) -> void:
 		return
 
 	hud.text = "RESOURCES  %d                         TIME  %02d" % [resources, ceili(ROUND_LENGTH - elapsed)]
+	fire_button.disabled = resources < LASER_RESOURCE_COST
 	queue_redraw()
 
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		pointer_is_down = event.pressed
 		if event.pressed:
@@ -129,6 +148,40 @@ func _input(event: InputEvent) -> void:
 			pointer_target = event.position
 	elif event is InputEventMouseMotion and pointer_is_down:
 		pointer_target = event.position
+	elif event is InputEventKey and event.keycode == KEY_SPACE and event.pressed and not event.echo:
+		_fire_laser()
+
+
+func _fire_laser() -> void:
+	if ended or resources < LASER_RESOURCE_COST:
+		return
+	resources -= LASER_RESOURCE_COST
+	var direction := Vector2.UP.rotated(player_rotation)
+	lasers.append({
+		"position": player_position + direction * (PLAYER_RADIUS + 5.0),
+		"velocity": direction * LASER_SPEED,
+	})
+	if is_instance_valid(fire_button):
+		fire_button.disabled = resources < LASER_RESOURCE_COST
+	queue_redraw()
+
+
+func _update_lasers(delta: float, arena: Rect2) -> void:
+	for laser_index in range(lasers.size() - 1, -1, -1):
+		var laser: Dictionary = lasers[laser_index]
+		laser.position += laser.velocity * delta
+		if not arena.has_point(laser.position):
+			lasers.remove_at(laser_index)
+			continue
+		var hit_asteroid_index := -1
+		for asteroid_index in range(asteroids.size() - 1, -1, -1):
+			var asteroid: Dictionary = asteroids[asteroid_index]
+			if laser.position.distance_to(asteroid.position) < asteroid.radius:
+				hit_asteroid_index = asteroid_index
+				break
+		if hit_asteroid_index >= 0:
+			asteroids.remove_at(hit_asteroid_index)
+			lasers.remove_at(laser_index)
 
 
 func _arena_rect(screen_size: Vector2) -> Rect2:
@@ -177,6 +230,7 @@ func _finish(did_win: bool) -> void:
 	message.text = ("MISSION COMPLETE!" if won else "SHUTTLE LOST") + "\nResources: %d" % resources
 	message.visible = true
 	restart_button.visible = true
+	fire_button.visible = false
 	queue_redraw()
 
 
@@ -185,10 +239,12 @@ func _restart() -> void:
 	resources = 0
 	spawn_clock = 0.0
 	asteroids.clear()
+	lasers.clear()
 	ended = false
 	won = false
 	message.visible = false
 	restart_button.visible = false
+	fire_button.visible = true
 	_randomize_round()
 	_spawn_collectible()
 	queue_redraw()
@@ -224,6 +280,12 @@ func _draw() -> void:
 		draw_polyline(world_points, Color("bac3d1"), 2.0)
 		draw_circle(asteroid.position + Vector2(-5, -4).rotated(asteroid.rotation), asteroid.radius * 0.17, Color("535b69"))
 		draw_circle(asteroid.position + Vector2(6, 5).rotated(asteroid.rotation), asteroid.radius * 0.11, Color("5c6472"))
+
+	# Bright laser bolts.
+	for laser in lasers:
+		var direction: Vector2 = laser.velocity.normalized()
+		draw_line(laser.position, laser.position - direction * 22.0, Color("ff3b4f"), 7.0)
+		draw_line(laser.position, laser.position - direction * 22.0, Color("ffe9a8"), 2.0)
 
 	# Player shuttle points upward when idle and turns in its direction of travel.
 	var flame_length := 9.0 + absf(sin(elapsed * 18.0)) * 8.0
