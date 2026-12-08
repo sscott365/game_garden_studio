@@ -16,7 +16,10 @@ class ProposalWorkflowTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.data_home = Path(self.temp_dir.name) / "data"
         self.project_home = Path(self.temp_dir.name) / "projects"
-        self.env = patch.dict("os.environ", {"GAME_GARDEN_HOME": str(self.data_home)})
+        self.env = patch.dict(
+            "os.environ",
+            {"GAME_GARDEN_HOME": str(self.data_home), "GEMINI_MODEL": "gemini-2.5-flash"},
+        )
         self.env.start()
         self.addCleanup(self.env.stop)
         self.addCleanup(self.temp_dir.cleanup)
@@ -52,7 +55,8 @@ class ProposalWorkflowTests(unittest.TestCase):
         prompt = generate.call_args.args[0]
         self.assertIn("First Game", prompt)
         self.assertIn("projects/first", prompt)
-        self.assertIn("new, standalone game", prompt)
+        self.assertIn("NEW project", prompt)
+        self.assertIn("distinct premise and core gameplay loop", prompt)
         self.assertIn("do not edit, replace, or add files to any existing project", prompt)
 
         issue_body = proposal_issue_body(proposal)
