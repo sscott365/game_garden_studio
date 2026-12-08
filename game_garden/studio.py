@@ -1,4 +1,4 @@
-"""Project, feedback, and brief operations."""
+"""Project, feedback, brief, and proposal operations."""
 
 from __future__ import annotations
 
@@ -115,3 +115,61 @@ def list_briefs(project_id: int) -> list[dict]:
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def save_proposal(project_id: int, content: str) -> int:
+    if not content.strip():
+        raise ValueError("Proposal content cannot be empty.")
+    with connect() as connection:
+        if not connection.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
+            raise ValueError(f"Project {project_id} does not exist.")
+        cursor = connection.execute(
+            "INSERT INTO proposals (project_id, content, model) VALUES (?, ?, ?)",
+            (project_id, content.strip(), os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+
+
+def get_proposal(proposal_id: int) -> dict | None:
+    with connect() as connection:
+        row = connection.execute(
+            "SELECT proposals.id, proposals.project_id, projects.name AS project_name, "
+            "proposals.content, proposals.model, proposals.status, proposals.issue_url, "
+            "proposals.created_at FROM proposals JOIN projects ON projects.id = proposals.project_id "
+            "WHERE proposals.id = ?",
+            (proposal_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def list_proposals(project_id: int | None = None) -> list[dict]:
+    query = (
+        "SELECT proposals.id, proposals.project_id, projects.name AS project_name, "
+        "proposals.content, proposals.model, proposals.status, proposals.issue_url, proposals.created_at "
+        "FROM proposals JOIN projects ON projects.id = proposals.project_id"
+    )
+    parameters: tuple = ()
+    if project_id is not None:
+        query += " WHERE proposals.project_id = ?"
+        parameters = (project_id,)
+    query += " ORDER BY proposals.id DESC"
+    with connect() as connection:
+        rows = connection.execute(query, parameters).fetchall()
+    return [dict(row) for row in rows]
+
+
+def mark_proposal_issue_created(proposal_id: int, issue_url: str) -> None:
+    with connect() as connection:
+        cursor = connection.execute(
+            "UPDATE proposals SET status = 'issue_created', issue_url = ? "
+            "WHERE id = ? AND status = 'pending'",
+            (issue_url, proposal_id),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            proposal = connection.execute("SELECT status FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+            if proposal is None:
+                raise ValueError(f"Proposal {proposal_id} does not exist.")
+            raise ValueError(f"Proposal {proposal_id} is already {proposal['status']} and cannot be submitted again.")
+        connection.commit()

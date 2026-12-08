@@ -1,4 +1,4 @@
-"""SQLite persistence for projects, feedback, and generated briefs."""
+"""SQLite persistence for projects, feedback, briefs, and proposals."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def database_path() -> Path:
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
-    """Open the database and ensure the initial schema exists."""
+    """Open the database and ensure the schema exists."""
     db_path = path or database_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
@@ -60,13 +60,24 @@ def initialize(connection: sqlite3.Connection) -> None:
             model TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS proposals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            model TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'issue_created')),
+            issue_url TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
         """
     )
     connection.commit()
 
 
 def connection_context(path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    """Context manager helper that always closes its connection."""
+    """Context manager helper that always closes a connection."""
     with closing(connect(path)) as connection:
         try:
             yield connection
