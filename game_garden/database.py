@@ -63,7 +63,7 @@ def initialize(connection: sqlite3.Connection) -> None:
 
         CREATE TABLE IF NOT EXISTS proposals (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
             content TEXT NOT NULL,
             model TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending'
@@ -73,7 +73,31 @@ def initialize(connection: sqlite3.Connection) -> None:
         );
         """
     )
+    _migrate_portfolio_proposals(connection)
     connection.commit()
+
+
+def _migrate_portfolio_proposals(connection: sqlite3.Connection) -> None:
+    """Allow proposals to describe new games rather than belonging to an existing project."""
+    columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(proposals)")}
+    project_id = columns.get("project_id")
+    if project_id is None or not project_id["notnull"]:
+        return
+
+    connection.execute(
+        "CREATE TABLE proposals_new ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE, "
+        "content TEXT NOT NULL, model TEXT NOT NULL, "
+        "status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'issue_created')), "
+        "issue_url TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    )
+    connection.execute(
+        "INSERT INTO proposals_new (id, project_id, content, model, status, issue_url, created_at) "
+        "SELECT id, project_id, content, model, status, issue_url, created_at FROM proposals"
+    )
+    connection.execute("DROP TABLE proposals")
+    connection.execute("ALTER TABLE proposals_new RENAME TO proposals")
 
 
 def connection_context(path: Path | None = None) -> Iterator[sqlite3.Connection]:

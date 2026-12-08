@@ -1,15 +1,13 @@
 # Game Garden Studio
 
-An early, supervised foundation for a system that helps plan, build, test, and package small games. Gemini can generate design briefs and development proposals; approved proposals can be published as GitHub issues. The issue is a handoff for a coding agent, not an instruction to merge unreviewed code.
+An early, supervised foundation for planning and developing small games. Gemini can generate design briefs and portfolio-aware proposals for **new standalone games**; only explicitly approved proposals are published as GitHub issues. The issue is an implementation handoff, not permission to merge unreviewed code.
 
-## Requirements
+## Requirements and setup
 
 - Python 3.10 or newer
-- Godot 4.4.1 is currently verified on the developer's Debian 12 x86_64 environment
+- Godot 4.4.1 (verified on Debian 12 x86_64; Godot is not yet invoked by the Python workflow)
 - Gemini API key for AI brief/proposal generation
 - GitHub token with Issues: write permission to publish approved proposals
-
-## Setup
 
 ```bash
 cd ~/game_garden_studio
@@ -20,66 +18,52 @@ python3 -m unittest discover -s tests -v
 python -m game_garden init
 ```
 
-The Gemini SDK (`google-genai`) is installed with the package. Obtain an API key through Google AI Studio and set it in your shell; never paste it into source code or commit it:
+Configure Gemini locally; never put API keys in source or commit them:
 
 ```bash
 export GEMINI_API_KEY='your-key-here'
-# Optional override if the default model is unavailable for your account:
-export GEMINI_MODEL='gemini-2.5-flash'
+export GEMINI_MODEL='gemini-2.5-flash' # optional override
 ```
 
-For GitHub issue publishing, create a fine-grained personal access token limited to the target repository with **Issues: Read and write** permission (and metadata access), then configure it locally. Do not commit the token:
+For GitHub issue publishing, configure a fine-grained token with Issues: Read and write permission for the target repository:
 
 ```bash
 export GH_TOKEN='your-token-here'
 export GITHUB_REPOSITORY='sscott365/game_garden_studio'
 ```
 
-You may add the export lines to `~/.bashrc` for later terminals, but avoid putting secrets into tracked files. If shell history is enabled, consider disabling history before typing a secret.
+## Workflow
 
-## First workflow
+List the portfolio and optionally save preferences that should apply to future games:
 
 ```bash
 python -m game_garden project list
-python -m game_garden feedback add 1 "Keep the first playable simple" --category scope --for-future
-python -m game_garden brief generate 1
-python -m game_garden brief list 1
+python -m game_garden feedback add 1 "Keep new games distinct from the existing space-rescue game" --category direction --for-future
 ```
 
-`brief generate` makes an external Gemini API request and may use your account's quota. It sends the project name, description, and feedback marked `--for-future`, plus feedback specific to the project. The response is stored in the local database.
-
-## Proposal approval and GitHub handoff
-
-Gemini can propose both a new gameplay idea and its design/implementation brief. It saves the output locally as **pending**; generation never publishes an issue. Review the saved proposal and explicitly approve it to create the GitHub issue:
+Generate a new-game proposal without a project ID. The portfolio is sent as context so the proposal can avoid repeating existing games. The proposal must name a new project and directory under `projects/<slug>`; it is not an update to an existing game.
 
 ```bash
-python -m game_garden proposal generate 1
-python -m game_garden proposal list 1
-# Read the proposal above, then approve that exact proposal ID:
-python -m game_garden proposal approve 1
+python -m game_garden proposal generate
+python -m game_garden proposal list
 ```
 
-The approval command is the explicit human approval step. It automatically creates one GitHub issue using `GH_TOKEN` (or `GITHUB_TOKEN`) and `GITHUB_REPOSITORY` (or `--repo owner/name`), then records the issue URL locally. An already-submitted proposal cannot be approved a second time through the CLI. If issue creation succeeds but the local database update fails, check the repository's issues before retrying to avoid a duplicate.
-
-The issue includes the idea, design brief, acceptance criteria, test plan, and a reminder that a coding agent should create a pull request and report test results honestly. This CLI does not start a coding agent, run Godot, or merge a pull request yet; those are separate future integrations.
-
-## If you have not created a project yet
+Review the proposal before approving that exact ID. Approval publishes a GitHub issue whose instructions explicitly require a new independent project and prohibit editing existing game folders:
 
 ```bash
-python -m game_garden project create "First Game" --description "A tiny arcade prototype"
+python -m game_garden proposal approve PROPOSAL_ID
 ```
 
-## Local data
+Proposal generation uses Gemini API quota. Generation does not publish an issue. Approval publishes the selected proposal as an issue using `GH_TOKEN` (or `GITHUB_TOKEN`) and `GITHUB_REPOSITORY` (or `--repo owner/name`). The coding agent should create a pull request and report tests honestly.
 
-By default, the SQLite database is stored at `.game_garden/studio.db` in the current working directory. Set `GAME_GARDEN_HOME` to use another directory:
+Existing project-specific design briefs remain available:
 
 ```bash
-export GAME_GARDEN_HOME="$HOME/.local/share/game-garden"
+python -m game_garden brief generate PROJECT_ID
+python -m game_garden brief list PROJECT_ID
 ```
 
-Project directories default to `projects/<slug>`. The database and project data are local and excluded by `.gitignore`.
-
-## Current commands
+## Project and feedback commands
 
 ```text
 game-garden init
@@ -90,19 +74,15 @@ game-garden feedback add PROJECT_ID TEXT [--category CATEGORY] [--for-future]
 game-garden feedback list [PROJECT_ID]
 game-garden brief generate PROJECT_ID
 game-garden brief list PROJECT_ID
-game-garden proposal generate PROJECT_ID
+game-garden proposal generate
 game-garden proposal list [PROJECT_ID]
 game-garden proposal approve PROPOSAL_ID [--repo OWNER/NAME]
 ```
 
-Feedback is saved as guidance; it does not train a model. Proposal generation makes an external Gemini request and may consume API quota. Review the generated content before publishing it. Godot project generation, automated gameplay testing, and Android export are not implemented yet.
-
-## Godot
-
-Check your installation with `godot --version`. Godot is not yet invoked by the Python workflow.
-
-## Tests
+By default, the SQLite database is stored at `.game_garden/studio.db` in the current working directory. Set `GAME_GARDEN_HOME` to use another directory. Project directories default to `projects/<slug>`. Local database data is excluded by `.gitignore`.
 
 ```bash
-python3 -m unittest discover -s tests -v
+export GAME_GARDEN_HOME="$HOME/.local/share/game-garden"
 ```
+
+Run tests with `python3 -m unittest discover -s tests -v`. This workflow generates and reviews text only; it does not generate Godot projects, run gameplay tests, or export Android builds.

@@ -117,11 +117,14 @@ def list_briefs(project_id: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def save_proposal(project_id: int, content: str) -> int:
+def save_proposal(project_id: int | None, content: str) -> int:
+    """Save a proposal; a NULL project_id means it is a portfolio-wide new-game proposal."""
     if not content.strip():
         raise ValueError("Proposal content cannot be empty.")
     with connect() as connection:
-        if not connection.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone():
+        if project_id is not None and not connection.execute(
+            "SELECT 1 FROM projects WHERE id = ?", (project_id,)
+        ).fetchone():
             raise ValueError(f"Project {project_id} does not exist.")
         cursor = connection.execute(
             "INSERT INTO proposals (project_id, content, model) VALUES (?, ?, ?)",
@@ -136,7 +139,7 @@ def get_proposal(proposal_id: int) -> dict | None:
         row = connection.execute(
             "SELECT proposals.id, proposals.project_id, projects.name AS project_name, "
             "proposals.content, proposals.model, proposals.status, proposals.issue_url, "
-            "proposals.created_at FROM proposals JOIN projects ON projects.id = proposals.project_id "
+            "proposals.created_at FROM proposals LEFT JOIN projects ON projects.id = proposals.project_id "
             "WHERE proposals.id = ?",
             (proposal_id,),
         ).fetchone()
@@ -147,7 +150,7 @@ def list_proposals(project_id: int | None = None) -> list[dict]:
     query = (
         "SELECT proposals.id, proposals.project_id, projects.name AS project_name, "
         "proposals.content, proposals.model, proposals.status, proposals.issue_url, proposals.created_at "
-        "FROM proposals JOIN projects ON projects.id = proposals.project_id"
+        "FROM proposals LEFT JOIN projects ON projects.id = proposals.project_id"
     )
     parameters: tuple = ()
     if project_id is not None:

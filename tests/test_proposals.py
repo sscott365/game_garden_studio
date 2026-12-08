@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from game_garden import studio
+from game_garden.gemini import generate_new_game_proposal, proposal_issue_body
 from game_garden.github import create_issue
 
 
@@ -35,6 +36,29 @@ class ProposalWorkflowTests(unittest.TestCase):
         self.assertEqual(saved["issue_url"], issue_url)
         with self.assertRaisesRegex(ValueError, "already issue_created"):
             studio.mark_proposal_issue_created(proposal_id, issue_url)
+
+    def test_new_game_proposal_is_portfolio_wide_and_never_targets_existing_project(self):
+        generated = (
+            "# Lantern Courier\n\n## New project\n- Project name: Lantern Courier\n"
+            "- Project directory: projects/lantern-courier\n"
+        )
+        with patch("game_garden.gemini._generate_text", return_value=generated) as generate:
+            proposal_id, content = generate_new_game_proposal()
+
+        proposal = studio.get_proposal(proposal_id)
+        self.assertEqual(content, generated)
+        self.assertIsNone(proposal["project_id"])
+        self.assertIsNone(proposal["project_name"])
+        prompt = generate.call_args.args[0]
+        self.assertIn("First Game", prompt)
+        self.assertIn("projects/first", prompt)
+        self.assertIn("new, standalone game", prompt)
+        self.assertIn("do not edit, replace, or add files to any existing project", prompt)
+
+        issue_body = proposal_issue_body(proposal)
+        self.assertIn("new standalone game", issue_body)
+        self.assertIn("new, independent game", issue_body)
+        self.assertIn("Do not modify or reuse files from any existing game project", issue_body)
 
     def test_saving_proposal_for_missing_project_fails(self):
         with self.assertRaisesRegex(ValueError, "does not exist"):

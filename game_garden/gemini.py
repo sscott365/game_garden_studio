@@ -64,36 +64,49 @@ Director feedback and preferences:
     return brief_id, text
 
 
-def generate_project_proposal(project_id: int) -> tuple[int, str]:
-    """Generate and save a proposal that combines a fresh idea and its design brief."""
-    project, feedback_text = _project_context(project_id)
-    prompt = f"""Act as a game design partner. Propose ONE useful, original next-step idea for the existing game project below, then turn that idea into an implementation-ready design brief.
+def generate_new_game_proposal() -> tuple[int, str]:
+    """Generate a portfolio-aware proposal for a new, standalone game."""
+    projects = studio.list_projects()
+    preferences = studio.list_feedback(future_only=True)
+    portfolio_text = "\n".join(
+        f"- {project['name']} ({project['project_path']}): "
+        f"{project['description'] or 'No description recorded'} [status: {project['status']}]"
+        for project in projects
+    ) or "(no existing projects)"
+    feedback_text = "\n".join(
+        f"- {item['category']}: {item['text']}" for item in preferences
+    ) or "(none recorded yet)"
+
+    prompt = f"""Act as a game design partner. Propose ONE original, self-contained game as a NEW project, then provide an implementation-ready design brief for its first playable version.
+This is not a feature request, update, sequel, reskin, or expansion of an existing game. The proposed game must have a distinct premise and core gameplay loop from every game in the portfolio below. The implementation must live in a new directory named projects/<new-game-slug>; do not edit, replace, or add files to any existing project.
 Return Markdown with exactly these top-level sections:
-# <short proposal title>
+# <short new game title>
+## New project
+- Project name: <name>
+- Project directory: projects/<new-game-slug>
 ## Idea
 ## Design brief
 ### Player experience
-### Gameplay and controls
+### Core loop and controls
 ### Visual/audio direction
 ### Scope and implementation notes
 ## Acceptance criteria
 ## Test plan
 ## Risks and open questions
 
-Make the idea specific and feasible as a small change to the existing game. Respect the director's feedback. Acceptance criteria must be observable, and the test plan must include relevant automated checks where practical plus a manual playtest. Do not claim tests were run. Do not output code or ask for approval in the text. Avoid copyrighted characters, brands, and copied game designs.
+Keep the first playable small enough for one Godot developer to implement in a few days. Make acceptance criteria observable; include practical automated checks and a manual playtest. Do not claim tests were run. Do not output code. Respect director preferences. Avoid copyrighted characters, brands, and copied game designs.
 
-Project name: {project['name']}
-Project description: {project['description'] or '(not provided)'}
-Project directory: {project['project_path']}
-Director feedback and preferences:
+Existing portfolio (use this to avoid repetition; never target these directories for changes):
+{portfolio_text}
+Director preferences for future projects:
 {feedback_text}
 """
     content = _generate_text(prompt)
-    proposal_id = studio.save_proposal(project_id, content)
+    proposal_id = studio.save_proposal(None, content)
     return proposal_id, content
 
 
-def proposal_issue_title(content: str, project_name: str) -> str:
+def proposal_issue_title(content: str, project_name: str | None = None) -> str:
     """Use Gemini's first heading as the issue title, with a safe fallback."""
     for line in content.splitlines():
         match = re.match(r"^#\s+(.+?)\s*#*\s*$", line)
@@ -101,16 +114,27 @@ def proposal_issue_title(content: str, project_name: str) -> str:
             title = re.sub(r"^(proposal|idea):\s*", "", match.group(1), flags=re.IGNORECASE).strip()
             if title:
                 return title[:250]
-    return f"{project_name}: approved game proposal"[:250]
+    return f"{project_name or 'New standalone game'}: approved proposal"[:250]
 
 
 def proposal_issue_body(proposal: dict) -> str:
-    """Format the approved proposal as a GitHub issue without executing its contents."""
+    """Format an approved proposal as a GitHub issue without executing its contents."""
+    if proposal.get("project_id") is None:
+        heading = "## Approved proposal for a new standalone game"
+        implementation_note = (
+            "Implement this as a new, independent game under the project directory specified in the proposal. "
+            "Do not modify or reuse files from any existing game project."
+        )
+    else:
+        heading = (
+            f"## Approved proposal for {proposal['project_name']} "
+            f"(project #{proposal['project_id']})"
+        )
+        implementation_note = "Implement only the approved scope and preserve unrelated project files."
     return (
-        f"## Approved proposal for {proposal['project_name']} (project #{proposal['project_id']})\n\n"
-        f"{proposal['content'].strip()}\n\n"
+        f"{heading}\n\n{proposal['content'].strip()}\n\n"
         "---\n"
         "This proposal was generated with Gemini and explicitly approved by the project director. "
-        "It is a request for implementation, not permission to merge or publish code. "
+        f"{implementation_note} It is a request for implementation, not permission to merge or publish code. "
         "The coding agent should create a pull request and report tests honestly."
     )

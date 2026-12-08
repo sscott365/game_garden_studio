@@ -9,7 +9,7 @@ import sys
 from .database import connect, database_path
 from .gemini import (
     generate_game_brief,
-    generate_project_proposal,
+    generate_new_game_proposal,
     proposal_issue_body,
     proposal_issue_title,
 )
@@ -60,10 +60,11 @@ def build_parser() -> argparse.ArgumentParser:
     show_brief = brief_commands.add_parser("list", help="List saved briefs for a project.")
     show_brief.add_argument("project_id", type=int)
 
-    proposal = commands.add_parser("proposal", help="Generate proposals and submit explicitly approved ideas.")
+    proposal = commands.add_parser("proposal", help="Generate new-game proposals and submit explicitly approved ideas.")
     proposal_commands = proposal.add_subparsers(dest="proposal_command", required=True)
-    generate_proposal = proposal_commands.add_parser("generate", help="Ask Gemini for a game idea and implementation brief.")
-    generate_proposal.add_argument("project_id", type=int)
+    proposal_commands.add_parser(
+        "generate", help="Generate a portfolio-aware proposal for a new standalone game (uses Gemini quota)."
+    )
     list_proposal = proposal_commands.add_parser("list", help="List saved proposals, optionally filtered by project.")
     list_proposal.add_argument("project_id", type=int, nargs="?")
     approve = proposal_commands.add_parser(
@@ -117,12 +118,12 @@ def main(argv: list[str] | None = None) -> int:
             briefs = list_briefs(args.project_id)
             if not briefs:
                 print(f"No briefs saved for project {args.project_id}.")
-            for brief in briefs:
-                print(f"--- Brief #{brief['id']} ({brief['model']}, {brief['created_at']}) ---")
-                print(brief["content"])
+            for item in briefs:
+                print(f"--- Brief #{item['id']} ({item['model']}, {item['created_at']}) ---")
+                print(item["content"])
         elif args.command == "proposal" and args.proposal_command == "generate":
-            proposal_id, content = generate_project_proposal(args.project_id)
-            print(f"Saved pending Gemini proposal #{proposal_id} for project {args.project_id}. Review it below.\n")
+            proposal_id, content = generate_new_game_proposal()
+            print(f"Saved pending portfolio-wide proposal #{proposal_id} for a new standalone game. Review it below.\n")
             print(content)
             print(f"\nWhen ready, explicitly approve it with: game-garden proposal approve {proposal_id}")
         elif args.command == "proposal" and args.proposal_command == "list":
@@ -130,10 +131,8 @@ def main(argv: list[str] | None = None) -> int:
             if not proposals:
                 print("No proposals found.")
             for item in proposals:
-                print(
-                    f"--- Proposal #{item['id']} for {item['project_name']} "
-                    f"({item['status']}, {item['created_at']}) ---"
-                )
+                target = item["project_name"] or "new standalone game (portfolio-wide)"
+                print(f"--- Proposal #{item['id']} for {target} ({item['status']}, {item['created_at']}) ---")
                 if item["issue_url"]:
                     print(f"GitHub issue: {item['issue_url']}")
                 print(item["content"])
@@ -149,8 +148,7 @@ def main(argv: list[str] | None = None) -> int:
             token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
             if not token:
                 raise ValueError("Set GH_TOKEN or GITHUB_TOKEN with permission to create repository issues.")
-            project = get_project(item["project_id"])
-            if project is None:
+            if item["project_id"] is not None and get_project(item["project_id"]) is None:
                 raise ValueError(f"Project {item['project_id']} does not exist.")
             issue = create_issue(
                 repository,
