@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.game_garden/
+*.db
+*.sqlite3
+.coverage
+.pytest_cache/
