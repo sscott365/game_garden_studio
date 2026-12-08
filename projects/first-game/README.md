@@ -1,6 +1,6 @@
-# First Game — playable prototype
+# First Game — space-rescue prototype
 
-A small portrait 2D arcade prototype created from the approved design brief. It uses simple shapes and has no external assets.
+Pilot a small space shuttle through a starfield, collect glowing energy crystals, and avoid rotating asteroids. The artwork is drawn directly in Godot from polygons and colors, so this prototype needs no external assets.
 
 ## Run with Godot 4.4+
 
@@ -12,12 +12,12 @@ godot --path projects/first-game
 
 Or open `projects/first-game/project.godot` in the Godot editor and press **F6/F5**.
 
-## Controls
+## Controls and goal
 
-- **Mouse or touch:** press and drag to guide the cyan orb.
-- **Keyboard:** arrow keys or WASD to move.
-- Collect yellow orbs; avoid pink hazards.
-- Survive for 60 seconds to win. Colliding with a hazard ends the round.
+- **Mouse or touch:** press and drag to guide the shuttle.
+- **Keyboard:** arrow keys or WASD to steer.
+- Collect blue energy crystals; each one adds to your resources.
+- Avoid asteroids. Survive for 60 seconds to complete the mission.
 - Select **Play again** to restart.
 
-This prototype is a starting point for review, not a release build. Art, balancing, accessibility, automated tests, and Android export remain to be done.
+This is an early prototype for review, not a release build. Art, balancing, accessibility, automated tests, and Android export remain to be done.
