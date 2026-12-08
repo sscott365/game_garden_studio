@@ -1,6 +1,6 @@
 # First Game — space-rescue prototype
 
-Pilot a space shuttle through a starfield, collect glowing energy crystals, and use that energy to fire an anti-asteroid laser. Asteroids break apart on laser impact; a collision with the shuttle still ends the run. The artwork is drawn directly in Godot, so this prototype needs no external assets.
+Pilot a space shuttle through a starfield, collect glowing energy crystals, and use that energy to fire an anti-asteroid laser. Asteroids burst into glowing fragments and sparks on laser impact; a collision with the shuttle still ends the run. The artwork is drawn directly in Godot, so this prototype needs no external assets.
 
 ## Run with Godot 4.4+
 

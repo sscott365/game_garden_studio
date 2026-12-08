@@ -7,6 +7,7 @@ const PLAYER_RADIUS := 16.0
 const ROUND_LENGTH := 60.0
 const LASER_RESOURCE_COST := 1
 const LASER_SPEED := 520.0
+const EXPLOSION_PARTICLE_COUNT := 18
 
 var player_position := Vector2.ZERO
 var player_rotation := 0.0
@@ -14,6 +15,7 @@ var pointer_target := Vector2.ZERO
 var pointer_is_down := false
 var asteroids: Array[Dictionary] = []
 var lasers: Array[Dictionary] = []
+var explosion_particles: Array[Dictionary] = []
 var collectible_position := Vector2.ZERO
 var elapsed := 0.0
 var resources := 0
@@ -121,6 +123,7 @@ func _process(delta: float) -> void:
 			return
 
 	_update_lasers(delta, arena)
+	_update_explosion_particles(delta)
 
 	if player_position.distance_to(collectible_position) < PLAYER_RADIUS + 14.0:
 		resources += 1
@@ -180,8 +183,34 @@ func _update_lasers(delta: float, arena: Rect2) -> void:
 				hit_asteroid_index = asteroid_index
 				break
 		if hit_asteroid_index >= 0:
+			var asteroid_hit: Dictionary = asteroids[hit_asteroid_index]
+			_spawn_explosion(asteroid_hit.position, asteroid_hit.radius)
 			asteroids.remove_at(hit_asteroid_index)
 			lasers.remove_at(laser_index)
+
+
+func _spawn_explosion(origin: Vector2, radius: float) -> void:
+	for index in range(EXPLOSION_PARTICLE_COUNT):
+		var angle := TAU * float(index) / float(EXPLOSION_PARTICLE_COUNT) + random.randf_range(-0.15, 0.15)
+		var direction := Vector2.RIGHT.rotated(angle)
+		explosion_particles.append({
+			"position": origin + direction * random.randf_range(0.0, radius * 0.25),
+			"velocity": direction * random.randf_range(65.0, 210.0),
+			"lifetime": random.randf_range(0.32, 0.7),
+			"max_lifetime": 0.7,
+			"size": random.randf_range(2.0, 5.0) * radius / 24.0,
+			"color": [Color("ffdf83"), Color("ff894d"), Color("b8c2d0")][random.randi_range(0, 2)],
+		})
+
+
+func _update_explosion_particles(delta: float) -> void:
+	for particle_index in range(explosion_particles.size() - 1, -1, -1):
+		var particle: Dictionary = explosion_particles[particle_index]
+		particle.position += particle.velocity * delta
+		particle.velocity *= 0.94
+		particle.lifetime -= delta
+		if particle.lifetime <= 0.0:
+			explosion_particles.remove_at(particle_index)
 
 
 func _arena_rect(screen_size: Vector2) -> Rect2:
@@ -240,6 +269,7 @@ func _restart() -> void:
 	spawn_clock = 0.0
 	asteroids.clear()
 	lasers.clear()
+	explosion_particles.clear()
 	ended = false
 	won = false
 	message.visible = false
@@ -280,6 +310,14 @@ func _draw() -> void:
 		draw_polyline(world_points, Color("bac3d1"), 2.0)
 		draw_circle(asteroid.position + Vector2(-5, -4).rotated(asteroid.rotation), asteroid.radius * 0.17, Color("535b69"))
 		draw_circle(asteroid.position + Vector2(6, 5).rotated(asteroid.rotation), asteroid.radius * 0.11, Color("5c6472"))
+
+	# Expanding, fading shards and hot sparks from asteroid impacts.
+	for particle in explosion_particles:
+		var fade := clampf(particle.lifetime / particle.max_lifetime, 0.0, 1.0)
+		var particle_color: Color = particle.color
+		particle_color.a = fade
+		draw_circle(particle.position, particle.size * (0.55 + fade * 0.45), particle_color)
+		draw_circle(particle.position, particle.size * 1.8, Color(1.0, 0.45, 0.18, fade * 0.18))
 
 	# Bright laser bolts.
 	for laser in lasers:
