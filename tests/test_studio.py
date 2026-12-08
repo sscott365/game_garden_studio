@@ -33,6 +33,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(feedback["id"], feedback_id)
         self.assertEqual(feedback["text"], "Use faster animations")
         self.assertEqual(feedback["applies_to_future"], 1)
+        self.assertEqual(len(studio.list_feedback(future_only=True)), 1)
 
     def test_feedback_rejects_unknown_project(self):
         with self.assertRaisesRegex(ValueError, "does not exist"):
@@ -41,6 +42,14 @@ class StudioTests(unittest.TestCase):
     def test_project_name_must_not_be_blank(self):
         with self.assertRaisesRegex(ValueError, "cannot be empty"):
             studio.create_project("  ")
+
+    def test_brief_is_saved_and_listed(self):
+        project_id = studio.create_project("First Game")
+        brief_id = studio.save_brief(project_id, "# Pitch\nA tiny game.")
+        brief = studio.list_briefs(project_id)[0]
+        self.assertEqual(brief["id"], brief_id)
+        self.assertIn("tiny game", brief["content"])
+        self.assertEqual(brief["model"], "gemini-2.5-flash")
 
 
 if __name__ == "__main__":

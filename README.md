@@ -1,35 +1,49 @@
 # Game Garden Studio
 
-An early, supervised foundation for a system that helps plan, build, test, and package small games. The first milestone is intentionally modest: keep a local project catalog and record feedback before adding AI-generated code or automated Godot operations.
+An early, supervised foundation for a system that helps plan, build, test, and package small games. The first AI milestone generates and stores design briefs; it does not generate or execute game code.
 
 ## Requirements
 
 - Python 3.10 or newer
-- No third-party runtime packages for the initial CLI
-- Godot and Gemini are not connected yet
+- Godot 4.4.1 is currently verified on the developer's Debian 12 x86_64 environment
+- Gemini API key for AI brief generation
 
-## Run from the repository
-
-```bash
-python3 --version
-godot --version  # or: godot4 --version
-python3 -m game_garden init
-python3 -m game_garden project create "First Game" --description "A tiny arcade prototype"
-python3 -m game_garden project list
-```
-
-If the `godot` command is not found, try `godot4 --version` or check how Godot was installed. The CLI currently records project information only; it does not launch Godot or run generated code.
-
-## Install the command
-
-Optional: install the package in an isolated virtual environment so `game-garden` is available as a command.
+## Setup
 
 ```bash
+cd ~/game_garden_studio
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
-game-garden init
-game-garden project list
+python3 -m unittest discover -s tests -v
+python -m game_garden init
+```
+
+The Gemini SDK (`google-genai`) is installed with the package. Obtain an API key through Google AI Studio and set it in your shell; never paste it into source code or commit it:
+
+```bash
+export GEMINI_API_KEY='your-key-here'
+# Optional override if the default model is unavailable for your account:
+export GEMINI_MODEL='gemini-2.5-flash'
+```
+
+You may add the export lines to `~/.bashrc` for later terminals, but avoid putting the key into a tracked file. If you have enabled shell history, consider disabling history before typing a secret, or use a local untracked environment file and a tool such as `direnv`.
+
+## First workflow
+
+```bash
+python -m game_garden project list
+python -m game_garden feedback add 1 "Keep the first playable simple" --category scope --for-future
+python -m game_garden brief generate 1
+python -m game_garden brief list 1
+```
+
+`brief generate` makes an external Gemini API request and may use your account's quota. It sends the project name, description, and feedback marked `--for-future`. The response is stored in the local SQLite database. Review it before using it. This stage generates text only: it does not create files from model output, write game code, or execute anything.
+
+If you have not created a project yet:
+
+```bash
+python -m game_garden project create "First Game" --description "A tiny arcade prototype"
 ```
 
 ## Local data
@@ -40,7 +54,7 @@ By default, the SQLite database is stored at `.game_garden/studio.db` in the cur
 export GAME_GARDEN_HOME="$HOME/.local/share/game-garden"
 ```
 
-The database and generated project data are local and should not be committed. The `.gitignore` excludes the default data directory and common SQLite files.
+Project directories default to `projects/<slug>`. The database and project data are local and excluded by `.gitignore`.
 
 ## Current commands
 
@@ -51,11 +65,17 @@ game-garden project list
 game-garden project show PROJECT_ID
 game-garden feedback add PROJECT_ID TEXT [--category CATEGORY] [--for-future]
 game-garden feedback list [PROJECT_ID]
+game-garden brief generate PROJECT_ID
+game-garden brief list PROJECT_ID
 ```
 
-Feedback is stored as data for later use; this version does not train a model or automatically apply preferences. AI provider integration, Godot project generation, testing, and Android export will be added only after the basic workflow is verified.
+Feedback is saved as guidance; this version does not train a model. Godot project generation, automated testing, and Android export are not implemented yet.
 
-## Run tests
+## Godot
+
+Check your installation with `godot --version`. Godot is not yet invoked by the Python workflow.
+
+## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v

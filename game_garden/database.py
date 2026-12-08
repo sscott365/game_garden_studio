@@ -1,4 +1,4 @@
-"""SQLite persistence for projects and director feedback."""
+"""SQLite persistence for projects, feedback, and generated briefs."""
 
 from __future__ import annotations
 
@@ -50,6 +50,14 @@ def initialize(connection: sqlite3.Connection) -> None:
             category TEXT NOT NULL DEFAULT 'general',
             text TEXT NOT NULL,
             applies_to_future INTEGER NOT NULL DEFAULT 0 CHECK (applies_to_future IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS briefs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            model TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         """

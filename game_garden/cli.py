@@ -6,7 +6,8 @@ import argparse
 import sys
 
 from .database import connect, database_path
-from .studio import add_feedback, create_project, get_project, list_feedback, list_projects
+from .gemini import generate_game_brief
+from .studio import add_feedback, create_project, get_project, list_briefs, list_feedback, list_projects
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,6 +35,13 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--for-future", action="store_true", help="Mark as a preference to consider on future projects.")
     show_feedback = feedback_commands.add_parser("list", help="List feedback, optionally filtered by project ID.")
     show_feedback.add_argument("project_id", type=int, nargs="?")
+
+    brief = commands.add_parser("brief", help="Generate and review AI design briefs.")
+    brief_commands = brief.add_subparsers(dest="brief_command", required=True)
+    generate = brief_commands.add_parser("generate", help="Generate a brief with Gemini (uses your API quota).")
+    generate.add_argument("project_id", type=int)
+    show_brief = brief_commands.add_parser("list", help="List saved briefs for a project.")
+    show_brief.add_argument("project_id", type=int)
     return parser
 
 
@@ -72,7 +80,18 @@ def main(argv: list[str] | None = None) -> int:
                 scope = entry["project_name"] or "general"
                 future = " [future preference]" if entry["applies_to_future"] else ""
                 print(f"#{entry['id']} {scope} / {entry['category']}{future}: {entry['text']}")
-    except (OSError, ValueError) as error:
+        elif args.command == "brief" and args.brief_command == "generate":
+            brief_id, content = generate_game_brief(args.project_id)
+            print(f"Saved Gemini brief #{brief_id} for project {args.project_id}:\n")
+            print(content)
+        elif args.command == "brief" and args.brief_command == "list":
+            briefs = list_briefs(args.project_id)
+            if not briefs:
+                print(f"No briefs saved for project {args.project_id}.")
+            for brief in briefs:
+                print(f"--- Brief #{brief['id']} ({brief['model']}, {brief['created_at']}) ---")
+                print(brief["content"])
+    except (OSError, ValueError, RuntimeError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0

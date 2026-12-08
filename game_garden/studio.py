@@ -1,7 +1,8 @@
-"""Project and feedback operations."""
+"""Project, feedback, and brief operations."""
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -73,17 +74,44 @@ def add_feedback(
         return int(cursor.lastrowid)
 
 
-def list_feedback(project_id: int | None = None) -> list[dict]:
+def list_feedback(project_id: int | None = None, future_only: bool = False) -> list[dict]:
     query = (
         "SELECT feedback.id, feedback.project_id, projects.name AS project_name, "
         "feedback.category, feedback.text, feedback.applies_to_future, feedback.created_at "
         "FROM feedback LEFT JOIN projects ON projects.id = feedback.project_id"
     )
-    parameters: tuple = ()
+    clauses = []
+    parameters: list = []
     if project_id is not None:
-        query += " WHERE feedback.project_id = ?"
-        parameters = (project_id,)
+        clauses.append("feedback.project_id = ?")
+        parameters.append(project_id)
+    if future_only:
+        clauses.append("feedback.applies_to_future = 1")
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY feedback.id"
     with connect() as connection:
         rows = connection.execute(query, parameters).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_brief(project_id: int, content: str) -> int:
+    if not content.strip():
+        raise ValueError("Brief content cannot be empty.")
+    with connect() as connection:
+        cursor = connection.execute(
+            "INSERT INTO briefs (project_id, content, model) VALUES (?, ?, ?)",
+            (project_id, content.strip(), os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+
+
+def list_briefs(project_id: int) -> list[dict]:
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT id, project_id, content, model, created_at FROM briefs "
+            "WHERE project_id = ? ORDER BY id DESC",
+            (project_id,),
+        ).fetchall()
     return [dict(row) for row in rows]
