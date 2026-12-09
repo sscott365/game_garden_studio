@@ -18,6 +18,9 @@ class ProjectPathTests(unittest.TestCase):
             "projects/../README.md",
             "projects/game/",
             "projects\\..\\secrets.txt",
+            "projects//main.gd",
+            "projects/./main.gd",
+            "/projects/game/main.gd",
         ):
             with self.subTest(path=path):
                 with self.assertRaises(ValueError):
@@ -25,7 +28,7 @@ class ProjectPathTests(unittest.TestCase):
 
 
 class QueueTests(unittest.TestCase):
-    def test_status_counts_active_worker_prs_and_ready_issues(self):
+    def test_status_counts_active_worker_prs_and_only_ready_issues(self):
         pulls = [
             {"number": 10, "labels": [{"name": automation.ACTIVE_LABEL}]},
             {"number": 11, "labels": [{"name": "unrelated"}]},
@@ -33,7 +36,7 @@ class QueueTests(unittest.TestCase):
         issues = [
             {"number": 1, "title": "Ready game", "labels": [{"name": automation.READY_LABEL}]},
             {"number": 2, "title": "Not ready", "labels": []},
-            {"number": 3, "title": "A PR masquerading in issues", "pull_request": {"url": "example"}},
+            {"number": 3, "title": "A PR masquerading in issues", "pull_request": {"url": "example"}, "labels": [{"name": automation.READY_LABEL}]},
         ]
         with (
             patch.object(automation.github, "list_open_pull_requests", return_value=pulls),

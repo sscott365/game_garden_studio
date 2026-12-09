@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import os
 import re
 
 from . import github
@@ -14,12 +12,19 @@ ACTIVE_LABEL = "gemini-active"
 READY_LABEL = "gemini-ready"
 
 
+def _label_names(item: dict) -> set[str]:
+    return {
+        label.get("name") if isinstance(label, dict) else str(label)
+        for label in item.get("labels", [])
+    }
+
+
 def active_pull_requests(repository: str, token: str) -> list[dict]:
     """Return open pull requests owned by the Gemini worker queue."""
     return [
         pull
         for pull in github.list_open_pull_requests(repository, token)
-        if any(label.get("name") == ACTIVE_LABEL for label in pull.get("labels", []))
+        if ACTIVE_LABEL in _label_names(pull)
     ]
 
 
@@ -27,8 +32,9 @@ def status(repository: str, token: str, limit: int = 1) -> dict:
     limit = max(1, int(limit))
     active = active_pull_requests(repository, token)
     ready = [
-        issue for issue in github.list_ready_issues(repository, token)
-        if "pull_request" not in issue
+        issue
+        for issue in github.list_ready_issues(repository, token)
+        if "pull_request" not in issue and READY_LABEL in _label_names(issue)
     ]
     return {
         "limit": limit,
@@ -46,13 +52,15 @@ def _safe_branch_slug(value: str) -> str:
 
 
 def _safe_project_path(path: str) -> str:
-    path = path.replace("\\", "/").strip().strip("/")
+    """Validate a relative file path strictly beneath projects/."""
+    path = path.replace("\\", "/").strip()
     if not path.startswith("projects/"):
-        raise ValueError("Gemini may only create or update files below projects/. ")
-    if ".." in path.split("/"):
-        raise ValueError("Gemini returned an unsafe file path containing '..'.")
+        raise ValueError("Gemini may only create or update files below projects/.")
     if path.endswith("/"):
         raise ValueError("Gemini returned a directory path instead of a file path.")
+    segments = path.split("/")
+    if any(segment in ("", ".", "..") for segment in segments):
+        raise ValueError("Gemini returned an unsafe or incomplete project file path.")
     return path
 
 
@@ -69,8 +77,7 @@ def run_issue(repository: str, token: str, issue_number: int | None = None, limi
         issue = ready[0]
     else:
         issue = github.get_issue(repository, token, issue_number)
-        labels = {label.get("name") if isinstance(label, dict) else str(label) for label in issue.get("labels", [])}
-        if issue.get("state") != "open" or "pull_request" in issue or READY_LABEL not in labels:
+        if issue.get("state") != "open" or "pull_request" in issue or READY_LABEL not in _label_names(issue):
             return {"started": False, "reason": "issue_not_ready", **queue}
 
     issue_number = int(issue["number"])
@@ -127,10 +134,9 @@ def run_issue(repository: str, token: str, issue_number: int | None = None, limi
     )
     github.update_pull_request_labels(repository, token, pull["number"], [ACTIVE_LABEL])
 
-    existing_labels = issue.get("labels", [])
     label_names = [
         label.get("name") if isinstance(label, dict) else str(label)
-        for label in existing_labels
+        for label in issue.get("labels", [])
     ]
     if READY_LABEL in label_names:
         label_names.remove(READY_LABEL)
