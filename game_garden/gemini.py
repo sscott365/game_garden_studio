@@ -11,7 +11,7 @@ from . import studio
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
-def _generate_text(prompt: str) -> str:
+def _generate_text(prompt: str, response_mime_type: str | None = None) -> str:
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise ValueError(
@@ -24,9 +24,13 @@ def _generate_text(prompt: str) -> str:
         raise RuntimeError("Gemini SDK is missing. Install dependencies with: python3 -m pip install -e .") from error
 
     client = genai.Client(api_key=api_key)
+    kwargs = {}
+    if response_mime_type:
+        kwargs["config"] = {"response_mime_type": response_mime_type}
     response = client.models.generate_content(
         model=os.environ.get("GEMINI_MODEL", DEFAULT_MODEL),
         contents=prompt,
+        **kwargs,
     )
     text = (response.text or "").strip()
     if not text:
@@ -125,10 +129,12 @@ Issue body:
 Existing project context (bounded):
 {repository_context[:120000]}
 """
-    text = _generate_text(prompt)
+    text = _generate_text(prompt, response_mime_type="application/json")
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
         text = re.sub(r"\s*```$", "", text)
+    if text.startswith("{"):
+        text = text[text.find("{"):text.rfind("}") + 1]
     result = json.loads(text, strict=False)
     if not isinstance(result, dict):
         raise RuntimeError("Gemini returned an invalid code-task result.")
