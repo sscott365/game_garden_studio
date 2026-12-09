@@ -8,7 +8,7 @@ import re
 
 from . import studio
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 def _generate_text(prompt: str) -> str:
