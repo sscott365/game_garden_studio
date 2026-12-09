@@ -40,7 +40,6 @@ var title_label: Label
 
 func _ready() -> void:
 	build_ui()
-	Instructions.input_action = "move_up"
 
 
 func build_ui() -> void:
@@ -194,7 +193,7 @@ func _draw() -> void:
 		draw_circle(vent, 28.0, Color(0.44, 0.12, 0.10, 0.65))
 		draw_circle(vent, 12.0, Color(1.0, 0.32, 0.12, 0.85))
 		for j in range(3):
-			var flame_y := vent.y - 30.0 - fmod(elapsed * 18.0 + j * 11.0, 25.0)
+			var flame_y: float = float(vent.y) - 30.0 - fmod(elapsed * 18.0 + float(j) * 11.0, 25.0)
 			draw_circle(Vector2(vent.x + (j - 1) * 8.0, flame_y), 4.0, Color(1.0, 0.55, 0.15, 0.7))
 
 	# Salvage cargo
