@@ -13,7 +13,13 @@ class StudioTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.data_home = Path(self.temp_dir.name) / "data"
         self.project_home = Path(self.temp_dir.name) / "projects"
-        self.env = patch.dict("os.environ", {"GAME_GARDEN_HOME": str(self.data_home)})
+        self.env = patch.dict(
+            "os.environ",
+            {
+                "GAME_GARDEN_HOME": str(self.data_home),
+                "GEMINI_MODEL": "gemini-2.5-flash",
+            },
+        )
         self.env.start()
         self.addCleanup(self.env.stop)
         self.addCleanup(self.temp_dir.cleanup)

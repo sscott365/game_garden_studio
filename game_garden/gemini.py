@@ -1,7 +1,8 @@
-"""Gemini integration for supervised game proposals and design briefs."""
+"""Gemini integration for supervised game proposals and implementation tasks."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 
@@ -17,7 +18,6 @@ def _generate_text(prompt: str) -> str:
             "Gemini API key not found. Set GEMINI_API_KEY in your environment; "
             "do not put the key in source code or commit it."
         )
-
     try:
         from google import genai
     except ImportError as error:
@@ -48,7 +48,6 @@ def _project_context(project_id: int) -> tuple[dict, str]:
 
 
 def generate_game_brief(project_id: int) -> tuple[int, str]:
-    """Generate and persist a design brief; only text is generated, never executed."""
     project, feedback_text = _project_context(project_id)
     prompt = f"""Create a concise, original mobile game design brief for the project below.
 Return Markdown with these sections: One-sentence pitch, Core loop, Controls, Rules and win/loss, Visual direction, First playable scope, and Risks to test.
@@ -65,7 +64,6 @@ Director feedback and preferences:
 
 
 def generate_project_proposal(project_id: int) -> tuple[int, str]:
-    """Generate and save a proposal that combines a fresh idea and its design brief."""
     project, feedback_text = _project_context(project_id)
     prompt = f"""Act as a game design partner. Propose ONE useful, original next-step idea for the existing game project below, then turn that idea into an implementation-ready design brief.
 Return Markdown with exactly these top-level sections:
@@ -80,7 +78,7 @@ Return Markdown with exactly these top-level sections:
 ## Test plan
 ## Risks and open questions
 
-Make the idea specific and feasible as a small change to the existing game. Respect the director's feedback. Acceptance criteria must be observable, and the test plan must include relevant automated checks where practical plus a manual playtest. Do not claim tests were run. Do not output code or ask for approval in the text. Avoid copyrighted characters, brands, and copied game designs.
+Make the idea specific and feasible as a small change to the existing game. Respect the director's feedback. Acceptance criteria must be observable, and the test plan must include relevant automated and manual checks.
 
 Project name: {project['name']}
 Project description: {project['description'] or '(not provided)'}
@@ -93,8 +91,51 @@ Director feedback and preferences:
     return proposal_id, content
 
 
+def generate_code_task(issue_title: str, issue_body: str, repository_context: str) -> dict:
+    """Ask Gemini for complete text files in a strictly bounded projects/ subtree."""
+    prompt = f"""You are a senior Godot 4 game developer.
+Implement the GitHub issue below as a first playable in an isolated project under projects/.
+Do not modify automation, GitHub workflows, project metadata outside the requested project, or any existing project directory unless the issue explicitly names it.
+Keep scope small and runnable. Do not describe code outside the JSON response.
+
+Return valid JSON only, with exactly this shape:
+{{
+  "summary": "brief summary",
+  "files": [
+    {{"path": "projects/example/project.godot", "content": "complete text file content"}},
+    {{"path": "projects/example/main.tscn", "content": "complete text file content"}},
+    {{"path": "projects/example/main.gd", "content": "complete text file content"}}
+  ]
+}}
+
+Rules:
+- Every path must begin with projects/ and must not contain '..'.
+- Include complete file content, not diff hunks.
+- Prefer small, dependency-free Godot 4.4 projects.
+- Include a README.md with run controls and manual test steps.
+- If the issue is vague, make conservative choices and document them.
+- Do not include secrets or external API keys.
+
+Issue title:
+{issue_title}
+
+Issue body:
+{issue_body[:50000]}
+
+Existing project context (bounded):
+{repository_context[:120000]}
+"""
+    text = _generate_text(prompt)
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    result = json.loads(text)
+    if not isinstance(result, dict):
+        raise RuntimeError("Gemini returned an invalid code-task result.")
+    return result
+
+
 def proposal_issue_title(content: str, project_name: str) -> str:
-    """Use Gemini's first heading as the issue title, with a safe fallback."""
     for line in content.splitlines():
         match = re.match(r"^#\s+(.+?)\s*#*\s*$", line)
         if match:
@@ -105,7 +146,6 @@ def proposal_issue_title(content: str, project_name: str) -> str:
 
 
 def proposal_issue_body(proposal: dict) -> str:
-    """Format the approved proposal as a GitHub issue without executing its contents."""
     return (
         f"## Approved proposal for {proposal['project_name']} (project #{proposal['project_id']})\n\n"
         f"{proposal['content'].strip()}\n\n"
