@@ -129,7 +129,7 @@ Existing project context (bounded):
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
         text = re.sub(r"\s*```$", "", text)
-    result = json.loads(text)
+    result = json.loads(text, strict=False)
     if not isinstance(result, dict):
         raise RuntimeError("Gemini returned an invalid code-task result.")
     return result
