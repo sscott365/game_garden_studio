@@ -36,6 +36,7 @@ var battery_bar: ProgressBar
 var status_label: Label
 var instructions_label: Label
 var title_label: Label
+var end_label: Label
 
 
 func _ready() -> void:
@@ -75,12 +76,22 @@ func build_ui() -> void:
 	instructions_label.add_theme_font_size_override("font_size", 12)
 	canvas.add_child(instructions_label)
 
+	end_label = Label.new()
+	end_label.position = Vector2(60, 340)
+	end_label.size = Vector2(360, 120)
+	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	end_label.add_theme_font_size_override("font_size", 20)
+	end_label.visible = false
+	canvas.add_child(end_label)
+
 
 func _process(delta: float) -> void:
 	elapsed += delta
 	sonar_cooldown = maxf(0.0, sonar_cooldown - delta)
 
 	if state != "playing":
+		update_end_label()
 		if Input.is_action_just_pressed("ui_accept"):
 			get_tree().reload_current_scene()
 		queue_redraw()
@@ -125,9 +136,11 @@ func _process(delta: float) -> void:
 		var cargo_offset := (sub_position - salvage_position).normalized() * 22.0
 		salvage_position = sub_position - cargo_offset
 
+	var near_vent := false
 	for i in range(vents.size()):
 		vent_contacts[i] = sub_position.distance_to(vents[i]) < 38.0
 		if vent_contacts[i]:
+			near_vent = true
 			battery = clampf(battery - 9.0 * delta, 0.0, MAX_BATTERY)
 
 	if battery <= 0.0:
@@ -137,13 +150,33 @@ func _process(delta: float) -> void:
 		state = "victory"
 
 	battery_bar.value = battery
+
 	var extra := ""
 	if salvage_attached:
-		extra = "  •  Cargo attached"
+		extra += "  •  Cargo attached"
 	elif sub_position.distance_to(salvage_position) <= 48.0:
-		extra = "  •  E to attach salvage"
+		extra += "  •  E to attach salvage"
+
+	if near_vent:
+		extra += "  •  WARNING: vent draining battery!"
+
 	status_label.text = "Battery: %d%%" % int(battery) + extra
+	update_end_label()
 	queue_redraw()
+
+
+func update_end_label() -> void:
+	if state == "victory":
+		end_label.text = "SALVAGE COMPLETE\nExtraction successful!\nPress Enter to dive again"
+		end_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.85))
+	elif state == "game_over":
+		end_label.text = "BATTERY DEPLETED\nMission failed\nPress Enter to try again"
+		end_label.add_theme_color_override("font_color", Color(1.0, 0.48, 0.35))
+	else:
+		end_label.visible = false
+		return
+
+	end_label.visible = true
 
 
 func point_in_trench(point: Vector2) -> bool:
@@ -220,7 +253,3 @@ func _draw() -> void:
 		var panel := Rect2(40, 310, 400, 180)
 		draw_rect(panel, Color(0.018, 0.035, 0.06, 0.94))
 		draw_rect(panel, Color(0.30, 0.80, 0.86, 0.8), false, 2.0)
-		if state == "victory":
-			status_label.text = "SALVAGE COMPLETE — extraction successful!"
-		else:
-			status_label.text = "BATTERY DEPLETED — mission failed"
