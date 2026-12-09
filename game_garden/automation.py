@@ -10,6 +10,7 @@ from .gemini import generate_code_task
 
 ACTIVE_LABEL = "gemini-active"
 READY_LABEL = "gemini-ready"
+WORKER_LOCK_REF = "gemini-worker-lock"
 
 
 def _label_names(item: dict) -> set[str]:
@@ -65,6 +66,24 @@ def _safe_project_path(path: str) -> str:
 
 
 def run_issue(repository: str, token: str, issue_number: int | None = None, limit: int = 1) -> dict:
+    """Acquire the repository-wide worker lock, then run one queue item."""
+    repo = github.get_repository(repository, token)
+    base = repo["default_branch"]
+    base_sha = github.get_ref_sha(repository, token, f"heads/{base}")
+    try:
+        github.create_ref(repository, token, WORKER_LOCK_REF, base_sha)
+    except RuntimeError as error:
+        if "HTTP 422" in str(error):
+            return {"started": False, "reason": "worker_locked"}
+        raise
+
+    try:
+        return _run_issue_locked(repository, token, issue_number, limit)
+    finally:
+        github.delete_ref(repository, token, WORKER_LOCK_REF)
+
+
+def _run_issue_locked(repository: str, token: str, issue_number: int | None = None, limit: int = 1) -> dict:
     """Generate one draft PR for an explicitly ready issue, if capacity allows."""
     queue = status(repository, token, limit)
     if not queue["capacity_available"]:

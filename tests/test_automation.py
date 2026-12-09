@@ -28,6 +28,56 @@ class ProjectPathTests(unittest.TestCase):
 
 
 class QueueTests(unittest.TestCase):
+    def setUp(self):
+        defaults = {
+            "get_repository": {"default_branch": "main"},
+            "get_ref_sha": "base-sha",
+            "create_ref": {},
+            "delete_ref": {},
+        }
+        self.github_mocks = {}
+        for name, result in defaults.items():
+            patcher = patch.object(automation.github, name, return_value=result)
+            self.github_mocks[name] = patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_lock_contention_starts_nothing(self):
+        self.github_mocks["create_ref"].side_effect = RuntimeError(
+            "GitHub API request failed (HTTP 422): Reference already exists"
+        )
+        with (
+            patch.object(automation, "status") as queue_status,
+            patch.object(automation, "generate_code_task") as generate,
+        ):
+            result = automation.run_issue("owner/repo", "token")
+
+        self.assertEqual(result, {"started": False, "reason": "worker_locked"})
+        queue_status.assert_not_called()
+        generate.assert_not_called()
+        self.github_mocks["delete_ref"].assert_not_called()
+
+    def test_lock_is_released_after_run(self):
+        with patch.object(
+            automation,
+            "status",
+            return_value={"capacity_available": True, "ready_issues": []},
+        ):
+            result = automation.run_issue("owner/repo", "token")
+
+        self.assertEqual(result["reason"], "no_ready_issue")
+        self.github_mocks["delete_ref"].assert_called_once_with(
+            "owner/repo", "token", automation.WORKER_LOCK_REF
+        )
+
+    def test_lock_is_released_when_worker_raises(self):
+        with patch.object(automation, "status", side_effect=RuntimeError("test failure")):
+            with self.assertRaisesRegex(RuntimeError, "test failure"):
+                automation.run_issue("owner/repo", "token")
+
+        self.github_mocks["delete_ref"].assert_called_once_with(
+            "owner/repo", "token", automation.WORKER_LOCK_REF
+        )
+
     def test_status_counts_active_worker_prs_and_only_ready_issues(self):
         pulls = [
             {"number": 10, "labels": [{"name": automation.ACTIVE_LABEL}]},
@@ -117,7 +167,10 @@ class QueueTests(unittest.TestCase):
         self.assertTrue(result["started"])
         self.assertEqual(result["files_written"], 1)
         self.assertTrue(result["branch"].startswith("gemini/7-"))
-        create_ref.assert_called_once()
+        self.assertEqual(
+            [call.args[2] for call in create_ref.call_args_list],
+            [automation.WORKER_LOCK_REF, "gemini/7-a-small-game"],
+        )
         put_file.assert_called_once()
         self.assertEqual(put_file.call_args.args[3], "projects/a-small-game/main.gd")
         self.assertTrue(create_pr.call_args.kwargs["draft"])

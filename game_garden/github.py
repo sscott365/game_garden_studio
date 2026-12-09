@@ -171,3 +171,14 @@ def get_default_branch_tree(repository: str, token: str, branch: str, max_files:
         except RuntimeError:
             continue
     return "\n\n".join(sections[:max_files])
+
+
+def delete_ref(repository: str, token: str, ref: str) -> dict:
+    """Delete a branch ref, used to release the worker lock."""
+    owner, name = _repository_parts(repository)
+    encoded_ref = urllib.parse.quote(ref, safe="/")
+    return _request(
+        "DELETE",
+        f"{API_ROOT}/{owner}/{name}/git/refs/heads/{encoded_ref}",
+        token,
+    )
