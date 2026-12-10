@@ -1,8 +1,8 @@
-; Game Garden - first playable arcade prototype
+; The Shift-Click Courier Dispatch - First Game prototype
 config_version=5
 
 [application]
-config/name="Game Garden: First Game"
+config/name="The Shift-Click Courier Dispatch"
 run/main_scene="res://main.tscn"
 
 [display]
@@ -15,4 +15,4 @@ window/stretch/mode="canvas_items"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.055, 0.065, 0.09, 1)
+environment/defaults/default_clear_color=Color(0.08, 0.09, 0.12, 1)

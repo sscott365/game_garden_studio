@@ -1,24 +1,15 @@
-# First Game — space-rescue prototype
+# The Shift-Click Courier Dispatch
 
-Pilot a space shuttle through a starfield, collect glowing energy crystals, and use that energy to fire an anti-asteroid laser. Asteroids burst into glowing fragments and sparks on laser impact; a collision with the shuttle still ends the run. The artwork is drawn directly in Godot, so this prototype needs no external assets.
+Modern city courier traversal prototype in Godot 4.4+. Control a courier equipped with a high-tech parcel launcher, swinging and pulling across urban rooftops and obstacles.
+
+## Controls and Goal
+
+- **Aim:** Move mouse or tap/drag to aim the trajectory arc.
+- **Throw / Pull:** Press **Left Mouse Button** or tap to hurl the glowing parcel. The courier instantly reels themselves to the landing spot over 0.2 seconds.
+- **Goal:** Catch glowing yellow delivery zones as fast as possible within the 60-second shift limit!
 
 ## Run with Godot 4.4+
-
-From the repository root:
 
 ```bash
 godot --path projects/first-game
 ```
-
-Or open `projects/first-game/project.godot` in the Godot editor and press **F6/F5**.
-
-## Controls and goal
-
-- **Mouse or touch:** press and drag to guide the shuttle.
-- **Keyboard:** arrow keys or WASD to steer; **Space** fires the laser.
-- **Touch:** press the on-screen **FIRE LASER** button. Each shot costs one resource.
-- Collect blue energy crystals to replenish resources.
-- The shuttle wraps between the left and right edges of the playfield.
-- Survive for 60 seconds to complete the mission; select **Play again** to restart.
-
-This is an early prototype for review, not a release build. Art, balancing, accessibility, automated tests, and Android export remain to be done.
